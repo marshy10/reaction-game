@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reaction Time Experiment</title>
+
+  <!-- Minimal, portfolio-focused reaction time experiment
+       - Vanilla JS, static HTML/CSS
+       - Three.js used only for a simple visual stimulus
+       - Timing via performance.now(), multi-trial stats, false-start detection -->
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg: #f5f5f7;
+      --card-bg: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --accent: #4f46e5;
+      --font-ui: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+        "Liberation Mono", "Courier New", monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px;
+      display: flex;
+      justify-content: center;
+      align-items: stretch;
+      background: radial-gradient(circle at top left, #eef2ff 0, var(--bg) 32%, #f9fafb 100%);
+      color: var(--text);
+      font-family: var(--font-ui);
+    }
+
+    .app-shell {
+      width: 100%;
+      max-width: 1100px;
+      background: rgba(255, 255, 255, 0.92);
+      border-radius: 28px;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16);
+      padding: 20px 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: flex-start;
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    h1 {
+      margin: 4px 0;
+      font-size: 24px;
+      letter-spacing: -0.03em;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      color: var(--muted);
+      max-width: 520px;
+    }
+
+    .badge {
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      border: 1px solid rgba(79, 70, 229, 0.25);
+      background: linear-gradient(135deg, rgba(224, 231, 255, 0.9), rgba(238, 242, 255, 0.75));
+      color: #3730a3;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .badge-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--accent);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr);
+      gap: 18px;
+    }
+
+    @media (max-width: 880px) {
+      .layout { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    .panel {
+      background: var(--card-bg);
+      border-radius: 22px;
+      border: 1px solid var(--border);
+      padding: 14px 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .panel-title {
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #4b5563;
+    }
+
+    .instructions {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .instructions ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .button {
+      border-radius: 999px;
+      border: none;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      font-family: var(--font-ui);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--accent);
+      color: white;
+      box-shadow: 0 10px 22px rgba(79, 70, 229, 0.35);
+      transition: transform 0.16s ease-out, box-shadow 0.16s ease-out, opacity 0.16s ease-out;
+    }
+
+    .button:disabled {
+      opacity: 0.6;
+      cursor: default;
+      box-shadow: none;
+      transform: none;
+    }
+
+    .button:not(:disabled):hover {
+      transform: translateY(-1px);
+      box-shadow: 0 14px 30px rgba(79, 70, 229, 0.45);
+    }
+
+    .button-outline {
+      background: transparent;
+      color: #374151;
+      border: 1px solid var(--border);
+      box-shadow: none;
+    }
+
+    .button-outline:hover:not(:disabled) {
+      background: #f9fafb;
+      box-shadow: 0 8px 18px rgba(148, 163, 184, 0.25);
+    }
+
+    .kbd {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      border-radius: 6px;
+      padding: 2px 6px;
+      border: 1px solid #d1d5db;
+      background: #f9fafb;
+    }
+
+    .keyboard-hint {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .status-chip {
+      margin-top: 4px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid #e5e7eb;
+      background: #f9fafb;
+      color: #374151;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #9ca3af;
+    }
+
+    .status-dot.waiting { background: #f59e0b; }
+    .status-dot.ready   { background: var(--accent); }
+    .status-dot.error   { background: #b91c1c; }
+    .status-dot.complete{ background: #059669; }
+
+    .status-label {
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      font-size: 11px;
+    }
+
+    .status-message {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .pill {
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #f9fafb;
+      font-size: 11px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #4b5563;
+    }
+
+    .pill-strong { font-weight: 600; }
+
+    .mono { font-family: var(--font-mono); }
+
+    .big-metric {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+      margin-top: 2px;
+      font-family: var(--font-mono);
+    }
+
+    .big-metric-value { font-size: 26px; font-weight: 600; }
+    .big-metric-unit { font-size: 11px; text-transform: uppercase; color: var(--muted); }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    @media (max-width: 720px) {
+      .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .metric-card {
+      border-radius: 14px;
+      border: 1px dashed var(--border);
+      background: #f9fafb;
+      padding: 6px 8px;
+      font-size: 11px;
+    }
+
+    .metric-label {
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: #6b7280;
+      margin-bottom: 2px;
+    }
+
+    .metric-value { font-family: var(--font-mono); font-size: 13px; }
+    .metric-footnote { font-size: 10px; color: #9ca3af; }
+
+    .trial-log {
+      border-radius: 14px;
+      border: 1px solid #e5e7eb;
+      background: #f9fafb;
+      max-height: 210px;
+      overflow: auto;
+      font-size: 11px;
+      margin-top: 4px;
+    }
+
+    .trial-log table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .trial-log th,
+    .trial-log td {
+      padding: 4px 6px;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    .trial-log th {
+      position: sticky;
+      top: 0;
+      background: #f3f4f6;
+      z-index: 1;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      border-bottom: 1px solid #e5e7eb;
+    }
+
+    .trial-log tr:nth-child(even) td { background: rgba(249, 250, 251, 0.96); }
+    .status-valid { color: #047857; font-weight: 600; }
+    .status-invalid { color: #b91c1c; font-weight: 600; }
+
+    .footnote {
+      margin-top: 4px;
+      font-size: 11px;
+      color: #9ca3af;
+    }
+
+    .stimulus-wrapper {
+      position: relative;
+      flex: 1;
+      min-height: 260px;
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      background: radial-gradient(circle at top, #e5e7eb 0, #f9fafb 40%, #ffffff 100%);
+      overflow: hidden;
+      display: flex;
+      align-items: stretch;
+      justify-content: stretch;
+    }
+
+    .stimulus-inner {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #stimulus-canvas-container {
+      width: 100%;
+      height: 100%;
+      min-height: 240px; /* ensure visible area for canvas */
+      display: block;
+    }
+
+    #stimulus-hit-area {
+      position: absolute;
+      inset: 0;
+      cursor: pointer;
+    }
+
+    .stimulus-overlay {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+    }
+
+    .stimulus-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: #6b7280;
+      background: rgba(255, 255, 255, 0.9);
+      border-radius: 999px;
+      padding: 3px 8px;
+      border: 1px solid #e5e7eb;
+      backdrop-filter: blur(10px);
+    }
+
+    .last-trial-summary {
+      background: rgba(255, 255, 255, 0.92);
+      border-radius: 999px;
+      padding: 3px 10px;
+      border: 1px solid #d1d5db;
+      display: inline-flex;
+      align-items: baseline;
+      gap: 4px;
+      font-size: 11px;
+      pointer-events: auto;
+    }
+
+    .last-trial-value { font-family: var(--font-mono); font-size: 14px; font-weight: 600; }
+    .last-trial-side-label { color: #6b7280; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header>
+      <div>
+        <div class="eyebrow">Human Reaction Time · Visual Stimulus</div>
+        <h1>Reaction Timer Experiment</h1>
+        <p class="subtitle">
+          A minimal reaction-time task using vanilla JavaScript and Three.js. Focused on timing
+          correctness, clear state transitions, and per-trial statistics rather than gamification.
+        </p>
+      </div>
+      <div>
+        <div class="badge">
+          <span class="badge-dot"></span>
+          <span>Portfolio experiment</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="layout">
+      <!-- Left: protocol, controls, stats, log -->
+      <section class="panel" aria-label="Experiment controls and statistics">
+        <div class="panel-title">Protocol &amp; Stats</div>
+        <div class="instructions">
+          <strong>How to run a block</strong>
+          <ul>
+            <li>Press <span class="mono">Start session</span> or hit the <span class="kbd">Space</span> key.</li>
+            <li>After a random delay, the sphere turns <span class="mono">indigo</span>.</li>
+            <li>Click in the stimulus panel or press <span class="kbd">Space</span> as soon as it turns.</li>
+            <li>Responding before it turns records a <strong>false start</strong>.</li>
+          </ul>
+        </div>
+
+        <div class="controls-row">
+          <button id="start-button" class="button" type="button">Start session</button>
+          <button id="reset-button" class="button button-outline" type="button">Reset</button>
+          <span class="keyboard-hint">
+            <span class="kbd">Space</span> = start &amp; respond
+          </span>
+        </div>
+
+        <div class="status-chip">
+          <span id="status-dot" class="status-dot"></span>
+          <span id="status-label" class="status-label">Idle</span>
+          <span id="status-message" class="status-message">Press Start to begin.</span>
+        </div>
+
+        <div class="pill-row">
+          <div class="pill">Trials <span id="trial-counter" class="pill-strong mono">0 / 10</span></div>
+          <div class="pill">Valid <span id="valid-counter" class="pill-strong mono">0</span></div>
+          <div class="pill">Invalid <span id="invalid-counter" class="pill-strong mono">0</span></div>
+        </div>
+
+        <div>
+          <div class="big-metric" aria-live="polite" aria-atomic="true">
+            <span id="headline-rt" class="big-metric-value">– – –</span>
+            <span class="big-metric-unit">ms (mean, valid)</span>
+          </div>
+          <div class="metric-grid">
+            <div class="metric-card">
+              <div class="metric-label">Best</div>
+              <div id="metric-best" class="metric-value">–</div>
+              <div class="metric-footnote">Fastest valid</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">Worst</div>
+              <div id="metric-worst" class="metric-value">–</div>
+              <div class="metric-footnote">Slowest valid</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">Std dev</div>
+              <div id="metric-stddev" class="metric-value">–</div>
+              <div class="metric-footnote">Spread (sample)</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">Variance</div>
+              <div id="metric-variance" class="metric-value">–</div>
+              <div class="metric-footnote">ms² (sample)</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">Coeff. variation</div>
+              <div id="metric-cv" class="metric-value">–</div>
+              <div class="metric-footnote">Std dev / mean</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">Valid trials</div>
+              <div id="metric-count" class="metric-value">0</div>
+              <div class="metric-footnote">Included in stats</div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="trial-log" aria-label="Per-trial log">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Outcome</th>
+                  <th>RT (ms)</th>
+                  <th>Delay (ms)</th>
+                  <th>Note</th>
+                </tr>
+              </thead>
+              <tbody id="trial-log-body"></tbody>
+            </table>
+          </div>
+          <p class="footnote">
+            Timing uses <span class="mono">performance.now()</span>. Display refresh, browser scheduling,
+            and input-device latency introduce small, unavoidable delays—interpret values as
+            approximate, and compare relative differences rather than absolute numbers.
+          </p>
+        </div>
+      </section>
+
+      <!-- Right: stimulus -->
+      <section class="panel" aria-label="Reaction stimulus">
+        <div class="panel-title">Stimulus</div>
+        <div class="stimulus-wrapper">
+          <div class="stimulus-inner">
+            <div id="stimulus-canvas-container" aria-hidden="true"></div>
+            <div id="stimulus-hit-area" aria-label="Click to respond"></div>
+            <div class="stimulus-overlay">
+              <div id="stimulus-label" class="stimulus-label">Idle</div>
+              <div class="last-trial-summary" aria-live="polite">
+                <span>Last trial</span>
+                <span id="last-trial-value" class="last-trial-value">– – – ms</span>
+                <span id="last-trial-status" class="last-trial-side-label">No data yet</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Three.js must load before app code uses THREE -->
+  <script src="https://unpkg.com/three@0.161.0/build/three.min.js"></script>
+
+  <script>
+    // ----------------------------
+    // Config
+    // ----------------------------
+    const TOTAL_TRIALS = 10;
+    const MIN_DELAY_MS = 1500;
+    const MAX_DELAY_MS = 3500;
+    const MAX_REACTION_WINDOW_MS = 1500; // after stimulus appears
+
+    const STATE = {
+      IDLE: "idle",
+      WAITING: "waiting",
+      STIMULUS: "stimulus",
+      FEEDBACK: "feedback",
+      COMPLETE: "complete",
+    };
+
+    const TRIAL_STATUS = {
+      VALID: "valid",
+      FALSE_START: "false_start",
+      TIMEOUT: "timeout",
+      ABORTED_BLUR: "aborted_blur",
+    };
+
+    // ----------------------------
+    // DOM
+    // ----------------------------
+    const startButton = document.getElementById("start-button");
+    const resetButton = document.getElementById("reset-button");
+    const statusDot = document.getElementById("status-dot");
+    const statusLabel = document.getElementById("status-label");
+    const statusMessage = document.getElementById("status-message");
+    const trialCounter = document.getElementById("trial-counter");
+    const validCounter = document.getElementById("valid-counter");
+    const invalidCounter = document.getElementById("invalid-counter");
+    const headlineRt = document.getElementById("headline-rt");
+    const metricBest = document.getElementById("metric-best");
+    const metricWorst = document.getElementById("metric-worst");
+    const metricStdDev = document.getElementById("metric-stddev");
+    const metricVariance = document.getElementById("metric-variance");
+    const metricCv = document.getElementById("metric-cv");
+    const metricCount = document.getElementById("metric-count");
+    const trialLogBody = document.getElementById("trial-log-body");
+    const stimulusLabel = document.getElementById("stimulus-label");
+    const stimulusHitArea = document.getElementById("stimulus-hit-area");
+    const canvasContainer = document.getElementById("stimulus-canvas-container");
+    const lastTrialValue = document.getElementById("last-trial-value");
+    const lastTrialStatus = document.getElementById("last-trial-status");
+
+    // ----------------------------
+    // Three.js visual layer (with safe fallback)
+    // ----------------------------
+    const VisualMode = {
+      NEUTRAL: "neutral",
+      WAITING: "waiting",
+      READY: "ready",
+      SUCCESS: "success",
+      ERROR: "error",
+      TIMEOUT: "timeout",
+    };
+
+    const VisualLayer3D = (() => {
+      if (typeof THREE === "undefined") {
+        console.warn("[ReactionTimer] Three.js not available – running without 3D stimulus.");
+        // Make the missing-Three.js condition obvious in the UI as well.
+        stimulusLabel.textContent = "3D unavailable";
+        statusMessage.textContent = "Three.js failed to load – timing still works, but no sphere.";
+        return {
+          init() {},
+          setMode() {},
+          dispose() {},
+        };
+      }
+
+      let scene, camera, renderer, sphere;
+      let mode = VisualMode.NEUTRAL;
+      let lastTime = performance.now();
+      let animId = null;
+
+      function init() {
+        const width = canvasContainer.clientWidth || 400;
+        const height = canvasContainer.clientHeight || 260;
+
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
+        camera.position.z = 5.5;
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setPixelRatio(window.devicePixelRatio || 1);
+        renderer.setSize(width, height);
+        canvasContainer.innerHTML = "";
+        canvasContainer.appendChild(renderer.domElement);
+
+        const geometry = new THREE.SphereGeometry(1.2, 40, 40);
+        const material = new THREE.MeshStandardMaterial({
+          color: new THREE.Color("#e5e7eb"),
+          roughness: 0.3,
+          metalness: 0.1,
+        });
+        sphere = new THREE.Mesh(geometry, material);
+        scene.add(sphere);
+
+        const ambient = new THREE.AmbientLight(0xffffff, 0.9);
+        scene.add(ambient);
+        const dir = new THREE.DirectionalLight(0xffffff, 0.6);
+        dir.position.set(2.5, 2.5, 4);
+        scene.add(dir);
+
+        window.addEventListener("resize", handleResize);
+        animate();
+      }
+
+      function handleResize() {
+        if (!renderer || !camera) return;
+        const width = canvasContainer.clientWidth || 400;
+        const height = canvasContainer.clientHeight || 260;
+        renderer.setSize(width, height);
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+      }
+
+      function setMode(nextMode) {
+        mode = nextMode;
+      }
+
+      function animate() {
+        animId = requestAnimationFrame(animate);
+        const now = performance.now();
+        const dt = (now - lastTime) / 1000;
+        lastTime = now;
+
+        if (!sphere) {
+          renderer.render(scene, camera);
+          return;
+        }
+
+        let rotationSpeed = 0.22;
+        let targetScale = 1.0;
+        let targetColor = new THREE.Color("#e5e7eb");
+
+        if (mode === VisualMode.NEUTRAL) {
+          rotationSpeed *= 0.55;
+        } else if (mode === VisualMode.WAITING) {
+          rotationSpeed *= 0.8;
+          const pulse = 1 + 0.04 * Math.sin(now / 220);
+          targetScale = pulse;
+        } else if (mode === VisualMode.READY) {
+          rotationSpeed *= 1.2;
+          targetScale = 1.08;
+          targetColor = new THREE.Color("#4f46e5");
+        } else if (mode === VisualMode.SUCCESS) {
+          rotationSpeed *= 1.4;
+          targetScale = 1.14;
+          targetColor = new THREE.Color("#4f46e5");
+        } else if (mode === VisualMode.ERROR) {
+          rotationSpeed *= 1.6;
+          const jitter = 0.03 * Math.sin(now / 80);
+          sphere.rotation.x += jitter;
+          targetScale = 0.96;
+        } else if (mode === VisualMode.TIMEOUT) {
+          rotationSpeed *= 0.5;
+          targetScale = 0.94;
+        }
+
+        sphere.rotation.y += rotationSpeed * dt;
+
+        const lerpFactor = 0.12;
+        sphere.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), lerpFactor);
+        sphere.material.color.lerp(targetColor, lerpFactor);
+
+        renderer.render(scene, camera);
+      }
+
+      function dispose() {
+        if (animId) cancelAnimationFrame(animId);
+        window.removeEventListener("resize", handleResize);
+        if (renderer) renderer.dispose();
+      }
+
+      return { init, setMode, dispose };
+    })();
+
+    // ----------------------------
+    // Stats engine
+    // ----------------------------
+    function computeStats(trials) {
+      const valid = trials.filter((t) => t && t.status === TRIAL_STATUS.VALID && typeof t.reactionTimeMs === "number");
+      const n = valid.length;
+      if (n === 0) {
+        return { count: 0, mean: null, best: null, worst: null, variance: null, stdDev: null, cv: null };
+      }
+      const values = valid.map((t) => t.reactionTimeMs);
+      const sum = values.reduce((acc, x) => acc + x, 0);
+      const mean = sum / n;
+      const best = Math.min(...values);
+      const worst = Math.max(...values);
+
+      let variance = null;
+      let stdDev = null;
+      let cv = null;
+      if (n > 1) {
+        const sqDiff = values.reduce((acc, x) => {
+          const d = x - mean;
+          return acc + d * d;
+        }, 0);
+        variance = sqDiff / (n - 1); // sample variance
+        stdDev = Math.sqrt(variance);
+        cv = mean !== 0 ? stdDev / mean : null;
+      }
+      return { count: n, mean, best, worst, variance, stdDev, cv };
+    }
+
+    function fmtMs(value) {
+      if (value == null || Number.isNaN(value)) return "–";
+      return value.toFixed(1) + " ms";
+    }
+
+    function fmtCv(value) {
+      if (value == null || Number.isNaN(value)) return "–";
+      return (value * 100).toFixed(1) + "%";
+    }
+
+    // ----------------------------
+    // Session & state controller
+    // ----------------------------
+    const SessionController = (() => {
+      let state = STATE.IDLE;
+      let session = null;
+      let currentIndex = 0;
+      let delayTimeoutId = null;
+
+      let waitStartTime = null;
+      let stimulusOnTime = null;
+
+      function createSession() {
+        return {
+          id: Date.now().toString(36),
+          startedAt: new Date().toISOString(),
+          endedAt: null,
+          totalTrials: TOTAL_TRIALS,
+          trials: [],
+        };
+      }
+
+      function clearDelayTimeout() {
+        if (delayTimeoutId !== null) {
+          clearTimeout(delayTimeoutId);
+          delayTimeoutId = null;
+        }
+      }
+
+      function startSession() {
+        session = createSession();
+        currentIndex = 0;
+        state = STATE.IDLE;
+        resetUiValues();
+        startNextTrial();
+      }
+
+      function resetSession() {
+        state = STATE.IDLE;
+        session = null;
+        currentIndex = 0;
+        clearDelayTimeout();
+        waitStartTime = null;
+        stimulusOnTime = null;
+        resetUiValues();
+        VisualLayer3D.setMode(VisualMode.NEUTRAL);
+      }
+
+      function startNextTrial() {
+        if (!session) session = createSession();
+        if (currentIndex >= TOTAL_TRIALS) {
+          state = STATE.COMPLETE;
+          session.endedAt = new Date().toISOString();
+          updateUiState("Session complete. Reset to run again.", "complete");
+          VisualLayer3D.setMode(VisualMode.NEUTRAL);
+          recalcStats();
+          return;
+        }
+
+        state = STATE.WAITING;
+        waitStartTime = performance.now();
+        stimulusOnTime = null;
+
+        const delay = MIN_DELAY_MS + Math.random() * (MAX_DELAY_MS - MIN_DELAY_MS);
+        updateUiState("Wait for the sphere to turn indigo…", "waiting");
+        VisualLayer3D.setMode(VisualMode.WAITING);
+        startButton.disabled = true;
+
+        const trial = {
+          index: currentIndex + 1,
+          plannedDelayMs: delay,
+          actualDelayMs: null,
+          stimulusOnTime: null,
+          responseTime: null,
+          reactionTimeMs: null,
+          status: null,
+          note: "",
+        };
+        session.trials[currentIndex] = trial;
+        renderLog();
+
+        delayTimeoutId = setTimeout(() => {
+          if (state !== STATE.WAITING) return;
+          enterStimulus();
+        }, delay);
+      }
+
+      function enterStimulus() {
+        state = STATE.STIMULUS;
+        stimulusOnTime = performance.now();
+        const trial = session.trials[currentIndex];
+        trial.stimulusOnTime = stimulusOnTime;
+        trial.actualDelayMs = stimulusOnTime - waitStartTime;
+        updateUiState("Respond now!", "ready");
+        VisualLayer3D.setMode(VisualMode.READY);
+      }
+
+      function handleResponse() {
+        if (!session) return;
+        const now = performance.now();
+        const trial = session.trials[currentIndex];
+        if (!trial) return;
+
+        if (state === STATE.WAITING) {
+          clearDelayTimeout();
+          trial.responseTime = now;
+          trial.status = TRIAL_STATUS.FALSE_START;
+          trial.reactionTimeMs = null;
+          trial.note = "Clicked before stimulus";
+          state = STATE.FEEDBACK;
+          VisualLayer3D.setMode(VisualMode.ERROR);
+          updateUiState("False start – you responded before the stimulus.", "error");
+          finishTrial(trial);
+        } else if (state === STATE.STIMULUS) {
+          trial.responseTime = now;
+          trial.reactionTimeMs = now - stimulusOnTime;
+          trial.status = TRIAL_STATUS.VALID;
+          state = STATE.FEEDBACK;
+          VisualLayer3D.setMode(VisualMode.SUCCESS);
+          updateUiState("Recorded reaction time.", "success");
+          finishTrial(trial);
+        }
+      }
+
+      function handleTimeoutCheck() {
+        if (state !== STATE.STIMULUS || !session) return;
+        const trial = session.trials[currentIndex];
+        if (!trial || !stimulusOnTime) return;
+        const now = performance.now();
+        if (now - stimulusOnTime >= MAX_REACTION_WINDOW_MS) {
+          trial.responseTime = now;
+          trial.reactionTimeMs = null;
+          trial.status = TRIAL_STATUS.TIMEOUT;
+          trial.note = "No response within window";
+          state = STATE.FEEDBACK;
+          VisualLayer3D.setMode(VisualMode.TIMEOUT);
+          updateUiState("Timeout – no response detected.", "timeout");
+          finishTrial(trial);
+        }
+      }
+
+      function handleBlurAbort() {
+        if (!session) return;
+        if (state !== STATE.WAITING && state !== STATE.STIMULUS) return;
+        clearDelayTimeout();
+        const trial = session.trials[currentIndex];
+        if (!trial) return;
+        trial.responseTime = null;
+        trial.reactionTimeMs = null;
+        trial.status = TRIAL_STATUS.ABORTED_BLUR;
+        trial.note = "Tab or window focus lost";
+        state = STATE.FEEDBACK;
+        VisualLayer3D.setMode(VisualMode.ERROR);
+        updateUiState("Trial aborted due to tab change.", "error");
+        finishTrial(trial);
+      }
+
+      function finishTrial(trial) {
+        currentIndex += 1;
+        renderLog();
+        recalcStats();
+        renderLastTrial(trial);
+        setTimeout(() => {
+          if (!session) return;
+          if (currentIndex >= TOTAL_TRIALS) {
+            state = STATE.COMPLETE;
+            session.endedAt = new Date().toISOString();
+            updateUiState("Session complete. Reset to run again.", "complete");
+            VisualLayer3D.setMode(VisualMode.NEUTRAL);
+          } else {
+            startNextTrial();
+          }
+        }, 650);
+      }
+
+      function resetUiValues() {
+        startButton.textContent = "Start session";
+        startButton.disabled = false;
+        resetButton.disabled = false;
+        trialCounter.textContent = `0 / ${TOTAL_TRIALS}`;
+        validCounter.textContent = "0";
+        invalidCounter.textContent = "0";
+        headlineRt.textContent = "– – –";
+        metricBest.textContent = "–";
+        metricWorst.textContent = "–";
+        metricStdDev.textContent = "–";
+        metricVariance.textContent = "–";
+        metricCv.textContent = "–";
+        metricCount.textContent = "0";
+        trialLogBody.innerHTML = "";
+        lastTrialValue.textContent = "– – – ms";
+        lastTrialStatus.textContent = "No data yet";
+        updateUiState("Press Start to begin.", "idle");
+      }
+
+      function updateUiState(message, variant) {
+        let dotClass = "status-dot";
+        let label = "Idle";
+        if (variant === "waiting") {
+          dotClass += " waiting";
+          label = "Waiting";
+          stimulusLabel.textContent = "Waiting";
+        } else if (variant === "ready") {
+          dotClass += " ready";
+          label = "Stimulus";
+          stimulusLabel.textContent = "Now!";
+        } else if (variant === "success") {
+          dotClass += " ready";
+          label = "Recorded";
+          stimulusLabel.textContent = "Recorded";
+        } else if (variant === "timeout") {
+          dotClass += " error";
+          label = "Timeout";
+          stimulusLabel.textContent = "Timeout";
+        } else if (variant === "error") {
+          dotClass += " error";
+          label = "Invalid";
+          stimulusLabel.textContent = "Invalid";
+        } else if (variant === "complete") {
+          dotClass += " complete";
+          label = "Complete";
+          stimulusLabel.textContent = "Complete";
+        } else {
+          stimulusLabel.textContent = "Idle";
+        }
+        statusDot.className = dotClass;
+        statusLabel.textContent = label;
+        statusMessage.textContent = message;
+
+        if (session) {
+          const completed = session.trials.filter((t) => t && t.status !== null).length;
+          trialCounter.textContent = `${completed} / ${TOTAL_TRIALS}`;
+          const validCount = session.trials.filter((t) => t && t.status === TRIAL_STATUS.VALID).length;
+          validCounter.textContent = String(validCount);
+          invalidCounter.textContent = String(Math.max(completed - validCount, 0));
+        }
+      }
+
+      function recalcStats() {
+        if (!session) return;
+        const stats = computeStats(session.trials);
+        headlineRt.textContent = stats.mean != null ? stats.mean.toFixed(1) : "– – –";
+        metricBest.textContent = fmtMs(stats.best);
+        metricWorst.textContent = fmtMs(stats.worst);
+        metricStdDev.textContent = stats.stdDev == null ? "–" : fmtMs(stats.stdDev);
+        metricVariance.textContent = stats.variance == null ? "–" : stats.variance.toFixed(1);
+        metricCv.textContent = fmtCv(stats.cv);
+        metricCount.textContent = String(stats.count);
+      }
+
+      function renderLog() {
+        if (!session) return;
+        let html = "";
+        for (const trial of session.trials) {
+          if (!trial) continue;
+          let statusText = "";
+          if (trial.status === TRIAL_STATUS.VALID) statusText = "Valid";
+          else if (trial.status === TRIAL_STATUS.FALSE_START) statusText = "False start";
+          else if (trial.status === TRIAL_STATUS.TIMEOUT) statusText = "Timeout";
+          else if (trial.status === TRIAL_STATUS.ABORTED_BLUR) statusText = "Aborted";
+          const statusClass = trial.status === TRIAL_STATUS.VALID ? "status-valid" : "status-invalid";
+          const rtText = trial.reactionTimeMs != null ? trial.reactionTimeMs.toFixed(1) : "–";
+          const delayText = trial.actualDelayMs != null ? trial.actualDelayMs.toFixed(0) : "–";
+          html += `<tr>
+            <td class="mono">${trial.index}</td>
+            <td class="mono ${statusClass}">${statusText}</td>
+            <td class="mono">${rtText}</td>
+            <td class="mono">${delayText}</td>
+            <td>${trial.note || ""}</td>
+          </tr>`;
+        }
+        trialLogBody.innerHTML = html;
+      }
+
+      function renderLastTrial(trial) {
+        if (!trial) return;
+        if (trial.status === TRIAL_STATUS.VALID && trial.reactionTimeMs != null) {
+          lastTrialValue.textContent = trial.reactionTimeMs.toFixed(1) + " ms";
+          lastTrialStatus.textContent = "Valid";
+        } else if (trial.status === TRIAL_STATUS.FALSE_START) {
+          lastTrialValue.textContent = "–";
+          lastTrialStatus.textContent = "False start";
+        } else if (trial.status === TRIAL_STATUS.TIMEOUT) {
+          lastTrialValue.textContent = "–";
+          lastTrialStatus.textContent = "Timeout";
+        } else if (trial.status === TRIAL_STATUS.ABORTED_BLUR) {
+          lastTrialValue.textContent = "–";
+          lastTrialStatus.textContent = "Aborted (tab change)";
+        } else {
+          lastTrialValue.textContent = "–";
+          lastTrialStatus.textContent = "";
+        }
+      }
+
+      return {
+        startSession,
+        resetSession,
+        handleResponse,
+        handleTimeoutCheck,
+        handleBlurAbort,
+        getState: () => state,
+        hasSession: () => !!session,
+      };
+    })();
+
+    // ----------------------------
+    // Input wiring
+    // ----------------------------
+    function handlePrimaryAction() {
+      const state = SessionController.getState();
+      if (!SessionController.hasSession() || state === STATE.IDLE) {
+        SessionController.startSession();
+      } else if (state === STATE.WAITING || state === STATE.STIMULUS) {
+        SessionController.handleResponse();
+      }
+    }
+
+    startButton.addEventListener("click", () => {
+      const state = SessionController.getState();
+      if (!SessionController.hasSession() || state === STATE.IDLE) {
+        SessionController.startSession();
+      }
+    });
+
+    resetButton.addEventListener("click", () => {
+      SessionController.resetSession();
+    });
+
+    stimulusHitArea.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      handlePrimaryAction();
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space" && !e.repeat) {
+        e.preventDefault();
+        handlePrimaryAction();
+      }
+    });
+
+    window.addEventListener("blur", () => {
+      SessionController.handleBlurAbort();
+    });
+
+    // Timeout checking loop
+    setInterval(() => {
+      SessionController.handleTimeoutCheck();
+    }, 60);
+
+    // ----------------------------
+    // Init
+    // ----------------------------
+    // Script is at the end of <body>, so the DOM is already parsed.
+    // We can safely initialise immediately rather than relying on DOMContentLoaded,
+    // which avoids timing issues where the event may already have fired.
+    VisualLayer3D.init();
+    SessionController.resetSession();
+
+    // ----------------------------
+    // Basic internal tests (console-only)
+    // ----------------------------
+    (function runStatsTests() {
+      const trials1 = [
+        { status: TRIAL_STATUS.VALID, reactionTimeMs: 200 },
+        { status: TRIAL_STATUS.VALID, reactionTimeMs: 250 },
+        { status: TRIAL_STATUS.VALID, reactionTimeMs: 300 },
+        { status: TRIAL_STATUS.FALSE_START, reactionTimeMs: null },
+      ];
+      const s1 = computeStats(trials1);
+      if (s1.count !== 3 || Math.round(s1.mean) !== 250) {
+        console.error("Stats test 1 failed", s1);
+      }
+
+      const trials2 = [
+        { status: TRIAL_STATUS.FALSE_START, reactionTimeMs: null },
+        { status: TRIAL_STATUS.TIMEOUT, reactionTimeMs: null },
+      ];
+      const s2 = computeStats(trials2);
+      if (s2.count !== 0 || s2.mean !== null) {
+        console.error("Stats test 2 failed", s2);
+      }
+    })();
+  </script>
+</body>
+</html>
